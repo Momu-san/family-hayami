@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>家族の早見表</title>
+<meta name="claude:search" content="家族の年齢と学年を年ごとに一覧できる早見表アプリ。なまえと誕生年月日を登録すると、西暦・和暦の行に家族それぞれの年齢と学年が自動で並び、年ごとにメモを書ける。白地に家族ごとの色の帯で学校の区切りが見えるデザイン。年齢早見表、学年早見表、ライフプラン表、family age chart。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-title" content="家族の早見表">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+/* 白地に墨。色は家族ひとりに一色だけ、学校の区切りを縦の帯で見せる */
+:root{--bg:#fff;--ink:#15171c;--sub:#666b76;--line:#e7e8ec;--ai:#15171c;--tint:#f5f4f2;--maru:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Zen Kaku Gothic New",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;color-scheme:light;background:var(--bg);color:var(--ink);font:16px/1.5 Jost,"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:0;background:none;padding:0 16px;border-radius:22px;cursor:pointer}
+.main{background:var(--ink);color:#fff;font-weight:700}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{flex:none;padding:22px max(16px,3vw) 12px;display:grid;gap:12px}
+.top,.ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font:700 clamp(25px,6.6vw,42px)/1.1 var(--maru);margin:0;letter-spacing:.04em;flex:1;white-space:nowrap}
+.rng{display:flex;align-items:center;gap:6px;color:var(--sub)}
+select,input[type=text]{height:44px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 10px;color:var(--ink)}
+#now{flex:none;font-size:14px;font-weight:700;border:1px solid var(--line)}
+#note{margin:0;flex:0 1 auto;font-size:13px;color:var(--sub)}
+</style>
+<header>
+  <div class="top"><h1>家族の早見表</h1><button class="main" id="add">＋ 家族を追加</button></div>
+  <div class="ctl"><div class="rng"><select id="from" aria-label="表示を始める年"></select>〜<select id="to" aria-label="表示を終える年"></select></div><button id="now">今年へ</button></div>
+  <p id="note">年齢はその年の誕生日で迎える歳、学年はその年の4月からのもの。</p>
+</header>
+
+<style>
+#ex{flex:none;margin:0;padding:12px max(16px,3vw);background:var(--tint);color:var(--ink);font-size:14px}
+#box{flex:1;overflow:auto;border-top:1px solid var(--line);overscroll-behavior:contain;padding-bottom:env(safe-area-inset-bottom,0px)}
+table{border-collapse:separate;border-spacing:0;min-width:100%}
+th,td{border-bottom:1px solid var(--line);padding:0 10px;height:50px;text-align:center;white-space:nowrap;font-weight:400;background:#fff}
+thead{position:sticky;top:0;z-index:3}
+thead th{border-bottom-color:var(--ink)}
+.y{position:sticky;left:0;z-index:2;text-align:left;padding-left:max(16px,3vw);min-width:112px}
+thead .y,thead .memo{font-size:13px;color:var(--sub);vertical-align:bottom;padding-bottom:10px}
+.y b{display:inline-block;font-size:20px;line-height:1.15;font-weight:500;letter-spacing:.02em}
+.y small{display:block;font-size:13px;line-height:1.3;color:var(--sub)}
+.who{width:100%;padding:10px 4px 8px;line-height:1.3;border-radius:14px}
+.who em{display:grid;place-items:center;width:44px;height:44px;margin:0 auto 5px;border-radius:50%;background:var(--c);color:#fff;font:700 20px/1 var(--maru)}
+.who b{display:block;font-size:16px;max-width:9em;margin:auto;overflow:hidden;text-overflow:ellipsis}
+.who small{font-size:13px;color:var(--sub)}
+@media(hover:hover){.who:enabled:hover{background:var(--tint)}}
+.age{min-width:58px;font-size:20px;text-align:right;padding-right:6px}.age i{font-style:normal;font-size:13px;color:var(--sub);margin-left:2px}
+.age.solo{text-align:center;padding-right:4px}
+.gr{position:relative;min-width:92px;font-size:15px}
+.gr span{position:relative}
+.gr[data-s]::before{content:"";position:absolute;inset:0 8px -1px 4px;background:color-mix(in srgb,var(--c) var(--k),#fff)}
+.gr.a::before{top:3px;border-top-left-radius:14px;border-top-right-radius:14px}
+.gr.z::before{bottom:3px;border-bottom-left-radius:14px;border-bottom-right-radius:14px}
+[data-s="0"]{--k:7%}[data-s="1"]{--k:13%}[data-s="2"]{--k:20%}[data-s="3"]{--k:28%}[data-s="4"]{--k:37%}[data-s="5"]{--k:46%}
+.gr.in::before{background:var(--c);bottom:0;border-radius:14px}
+.gr.in{color:#fff;font-weight:700}
+.memo{text-align:left;width:100%;min-width:230px;padding:0 8px}
+.memo textarea{display:block;width:100%;min-height:40px;border:0;background:none;resize:none;padding:8px 6px;line-height:24px;height:40px;overflow:hidden;border-radius:10px}
+.cur th,.cur td{background:var(--tint)}
+.cur .y b{background:var(--ink);color:#fff;border-radius:14px;padding:2px 10px;margin-left:-10px;font-weight:600}
+.cur .age{font-weight:600}
+@media(max-width:600px){th,td{padding:0 4px}.y{min-width:84px;padding-left:16px}.age{min-width:50px}.gr{min-width:78px;font-size:14px}.gr[data-s]::before{left:2px;right:4px}.who b{max-width:7em}}
+.load{padding:48px 16px;text-align:center;color:var(--sub)}
+</style>
+<p id="ex" hidden>下の表は表示例です。「＋ 家族を追加」からなまえと誕生年月日を入れると、ご家族の表に切り替わります。</p>
+<div id="box" tabindex="0" aria-label="早見表"><p class="load">読み込み中…</p></div>
+
+<style>
+dialog{max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:24px;padding:24px;width:min(420px,calc(100vw - 32px));box-shadow:0 20px 60px #15171c33;color:var(--ink)}
+dialog::backdrop{background:#15171c55}
+dialog h2{margin:0 0 14px;font:700 23px/1.3 var(--maru)}
+form{display:grid;gap:14px}
+form label,legend{font-size:14px;color:var(--sub);padding:0;margin-bottom:4px;display:block}
+form input[type=text],form select{width:100%}
+fieldset{border:0;padding:0;margin:0}
+.d3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+#sw{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;justify-items:center}
+#sw input{appearance:none;width:44px;height:44px;margin:0;border-radius:50%;border:5px solid #fff;background:var(--c);cursor:pointer}
+#sw input:checked{box-shadow:0 0 0 2px var(--c)}
+#err{margin:0;color:#b3261e;font-size:14px}
+.row{display:flex;gap:8px}.row button{flex:1}
+.line{border:1px solid var(--line)}
+#del{color:#b3261e}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:4px 6px 4px 16px;display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap;z-index:9}
+#undo{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+</style>
+<dialog id="dlg" aria-labelledby="dt">
+  <h2 id="dt">家族を追加</h2>
+  <form id="f" autocomplete="off">
+    <div><label for="name">なまえ</label><input type="text" id="name" maxlength="20"></div>
+    <fieldset><legend>誕生年月日</legend><div class="d3">
+      <select id="by" aria-label="年"></select><select id="bm" aria-label="月"></select><select id="bd" aria-label="日"></select>
+    </div></fieldset>
+    <div><label for="gt">学年の表示</label><select id="gt"><option value="22">大学4年まで</option><option value="18">高校3年まで</option><option value="0">表示しない</option></select></div>
+    <fieldset><legend>色</legend><div id="sw"></div></fieldset>
+    <p id="err" role="alert" hidden></p>
+    <div class="row" id="ed" hidden><button type="button" class="line" id="lt">← 左へ</button><button type="button" class="line" id="rt">右へ →</button><button type="button" class="line" id="del">削除</button></div>
+    <div class="row"><button type="button" class="line" id="cancel">キャンセル</button><button class="main" id="ok">追加する</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden><span id="tt"></span><button id="undo">元に戻す</button></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const KEY='family-hayami-v1';
+
+/* ---- 計算 ---- */
+const era=y=>{
+  const E=[[2019,'令和'],[1989,'平成'],[1926,'昭和'],[1912,'大正'],[1868,'明治']];
+  const i=E.findIndex(e=>y>=e[0]),n=y-E[i][0]+1;
+  return n===1&&E[i+1]?`${E[i+1][1]}${y-E[i+1][0]+1}/${E[i][1]}元`:E[i][1]+(n===1?'元':n);
+};
+// 4月1日生まれまでは前の学年（学校教育法の区切り）
+const cohort=m=>m.y-(m.m<4||(m.m===4&&m.d===1)?1:0);
+// その年の4月からの学年 [表示, 入学の年, 段階, 段階の始まり, 段階の終わり]
+const STAGE=[[0,3],[4,6],[7,12,'小'],[13,15,'中'],[16,18,'高'],[19,22,'大']];
+const grade=(m,Y)=>{
+  const g=Y-cohort(m);
+  if(Y<m.y||g>m.g)return['',false,-1];
+  const i=STAGE.findIndex(x=>g<=x[1]),[a,z,n]=STAGE[i];
+  return[n?n+(g-a+1):i?['年少','年中','年長'][g-4]:Math.max(g-1,0)+'歳児',!!n&&g===a,i,g===a||Y===m.y,g===z];
+};
+const COLORS=['#3f63a0','#b85a55','#4f7a68','#7a62a0','#94691c','#2b7a86','#b0527f','#a85a2a','#6b7432','#5c6270'];
+const CNAME=['あお','あか','みどり','むらさき','からし','あおみどり','ピンク','オレンジ','オリーブ','グレー'];
+const today=()=>{const t=new Date();return{y:t.getFullYear(),m:t.getMonth()+1,d:t.getDate()}};
+const fy=t=>t.y-(t.m<4?1:0);
+const ageNow=(m,t)=>t.y-m.y-(t.m<m.m||(t.m===m.m&&t.d<m.d)?1:0);
+
+/* ---- 保存：1項目=1ドキュメント。未送信分は端末に残す ---- */
+let docs={},pend={},uid=null,col=null,ready=false,busy=false;
+try{const c=JSON.parse(localStorage.getItem(KEY));if(c){docs=c.docs||{};pend=c.pend||{};uid=c.uid||null;ready=Object.keys(docs).length>0}}catch{}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify({docs,pend,uid}))}catch{}};
+const put=(id,v)=>{if(v)docs[id]=v;else delete docs[id];pend[id]=v||null;keep();clearTimeout(put.t);put.t=setTimeout(flush,500)};
+async function flush(){
+  if(busy||!col)return;busy=true;
+  try{for(let id;(id=Object.keys(pend)[0]);){
+    const v=pend[id];
+    if(v)await col.doc(id).set(v);else await col.doc(id).delete();
+    if(pend[id]===v)delete pend[id];
+    keep();
+  }}catch(e){clearTimeout(put.t);put.t=setTimeout(flush,8000)}
+  busy=false;
+}
+const members=()=>Object.entries(docs).filter(([,v])=>v.t==='member').map(([id,v])=>({id,...v})).sort((a,b)=>a.o-b.o);
+// 選んだ色。未選択なら登録順に割り当てる（並べ替えても変わらない）
+const colorOf=id=>COLORS.includes(docs[id]?.c)?docs[id].c:COLORS[Math.max(0,members().map(m=>m.id).sort().indexOf(id))%6];
+const setting=()=>{const y=today().y;return{from:y-5,to:y+25,...docs.settings}};
+
+/* ---- 表 ---- */
+const SAMPLE=[{id:'',name:'はな',y:1992,m:9,d:8,g:22},{id:'',name:'そう',y:2020,m:6,d:15,g:22},{id:'',name:'ゆい',y:2024,m:2,d:3,g:22}];
+let sig='',first=true,stale=false;
+const inMemo=()=>document.activeElement?.matches('.memo textarea');
+const sign=()=>JSON.stringify([docs,today()]);
+function render(){
+  const s=setting(),t=today(),real=members(),ms=real.length?real:SAMPLE;
+  $('from').value=s.from;$('to').value=s.to;
+  if(!ready)return;
+  const now=sign();
+  if(now===sig)return;
+  if(inMemo()){stale=true;return}   // 入力中の欄は描き直さない
+  sig=now;stale=false;
+  $('ex').hidden=!!real.length;
+  const col=(m,i)=>`--c:${m.id?colorOf(m.id):COLORS[i]}`;
+  const head=ms.map((m,i)=>{const g=grade(m,fy(t))[0];return `<th colspan="2" scope="col" style="${col(m,i)}"><button class="who" data-id="${esc(m.id)}" ${m.id?'':'disabled'} aria-label="${esc(m.name)}を編集"><em aria-hidden="true">${esc([...m.name][0])}</em><b>${esc(m.name)}</b><small>いま${ageNow(m,t)}歳${g?'・'+g:''}</small></button></th>`}).join('');
+  // 表示期間に学年がない人（大人）は年齢だけの細い列にする
+  const adult=ms.map(m=>s.from>cohort(m)+m.g);
+  let rows='';
+  for(let Y=s.from;Y<=s.to;Y++){
+    const cells=ms.map((m,i)=>{
+      const a=Y-m.y,[g,en,st,top,end]=grade(m,Y);
+      if(adult[i])return `<td class="age solo" colspan="2">${a}<i>歳</i></td>`;
+      return `<td class="age">${a<0?'':a+'<i>歳</i>'}</td><td class="gr${en?' in':''}${top?' a':''}${end?' z':''}"${g?` data-s="${st}"`:''} style="${col(m,i)}"><span>${g}${en?' 入学':''}</span></td>`;
+    }).join('');
+    rows+=`<tr${Y===t.y?' class="cur" aria-current="date"':''}><th class="y" scope="row"><b>${Y}</b><small>${era(Y)}</small></th>${cells}<td class="memo"><textarea rows="1" id="memo${Y}" data-y="${Y}" maxlength="500" aria-label="${Y}年のメモ">${esc(docs['memo'+Y]?.text||'')}</textarea></td></tr>`;
+  }
+  const box=$('box'),st=box.scrollTop,sl=box.scrollLeft;
+  box.innerHTML=`<table><thead><tr><th class="y">西暦<br>和暦</th>${head}<th class="memo">メモ</th></tr></thead><tbody>${rows}</tbody></table>`;
+  box.querySelectorAll('textarea').forEach(e=>e.value&&grow(e));
+  box.scrollTop=st;box.scrollLeft=sl;
+  if(first){first=false;toNow()}
+}
+const grow=e=>{e.style.height='40px';e.style.height=Math.max(40,e.scrollHeight)+'px'};
+function toNow(){
+  const r=$('box').querySelector('.cur');if(!r)return false;
+  $('box').scrollTop=r.offsetTop-$('box').querySelector('thead').offsetHeight-49;return true;
+}
+const redraw=()=>{if(inMemo())document.activeElement.blur();sig='';render()};
+
+/* ---- 操作 ---- */
+const opt=(a,b,f,step=1)=>{let h='';for(let i=a;step>0?i<=b:i>=b;i+=step)h+=`<option value="${i}">${f(i)}</option>`;return h};
+const T=today();
+$('from').innerHTML=$('to').innerHTML=opt(1920,2100,y=>y);
+$('by').innerHTML='<option value="">年</option>'+opt(T.y,1900,y=>`${y}（${era(y)}）`,-1);
+$('bm').innerHTML='<option value="">月</option>'+opt(1,12,m=>m+'月');
+$('bd').innerHTML='<option value="">日</option>'+opt(1,31,d=>d+'日');
+$('sw').innerHTML=COLORS.map((c,i)=>`<input type="radio" name="c" id="c${i}" value="${c}" aria-label="${CNAME[i]}" style="--c:${c}">`).join('');
+const saveSet=o=>{put('settings',{t:'settings',...setting(),...o});redraw()};
+$('from').onchange=e=>{const v=+e.target.value;saveSet({from:v,to:Math.max(v,setting().to)})};
+$('to').onchange=e=>{const v=+e.target.value;saveSet({to:v,from:Math.min(v,setting().from)})};
+$('now').onclick=()=>{
+  if(toNow())return;
+  const s=setting(),t=today(),y=t.y;
+  saveSet({from:Math.min(s.from,y),to:Math.max(s.to,y)});toNow();
+};
+$('box').addEventListener('input',e=>{
+  const y=e.target.dataset.y;if(!y)return;
+  grow(e.target);const text=e.target.value;
+  put('memo'+y,text.trim()?{t:'memo',text}:null);
+  if(!stale)sig=sign();
+});
+$('box').addEventListener('focusout',()=>{if(stale)setTimeout(render,0)});
+$('box').addEventListener('click',e=>{const b=e.target.closest('.who');if(b?.dataset.id)open(b.dataset.id)});
+
+let edit=null;
+function open(id,draft){
+  const m=draft||(id&&docs[id]?docs[id]:{name:'',y:'',m:'',d:'',g:22});
+  edit=id||null;
+  $('dt').textContent=edit?'家族を編集':'家族を追加';$('ok').textContent=edit?'保存する':'追加する';
+  $('ed').hidden=!edit;$('err').hidden=true;
+  $('name').value=m.name;$('by').value=m.y;$('bm').value=m.m;$('bd').value=m.d;$('gt').value=m.g;
+  const used=members().map(x=>colorOf(x.id)),c=draft?.c||(edit?colorOf(edit):COLORS.find(x=>!used.includes(x))||COLORS[0]);
+  $('f').elements.c.value=c;
+  arrows();if(!$('dlg').open)$('dlg').showModal();
+}
+function arrows(){const l=members(),i=l.findIndex(m=>m.id===edit);$('lt').disabled=i<=0;$('rt').disabled=i<0||i===l.length-1;for(const b of[$('lt'),$('rt')])b.style.opacity=b.disabled?.35:1}
+const fields=()=>({name:$('name').value,y:$('by').value,m:$('bm').value,d:$('bd').value,g:$('gt').value,c:$('f').elements.c.value});
+$('add').onclick=()=>open();
+$('cancel').onclick=()=>$('dlg').close();
+$('f').onsubmit=e=>{
+  e.preventDefault();
+  const v=fields(),name=v.name.trim(),y=+v.y,m=+v.m,d=+v.d,t=today();
+  const err=!name?'なまえを入れてください。':!y||!m||!d?'誕生年月日をすべて選んでください。':
+    new Date(y,m-1,d).getMonth()!==m-1?'その日付は存在しません。日を確認してください。':
+    y*1e4+m*100+d>t.y*1e4+t.m*100+t.d?'今日より後の日付です。誕生年月日を確認してください。':'';
+  $('err').textContent=err;$('err').hidden=!err;if(err)return;
+  const o=edit&&docs[edit]?docs[edit].o:Math.max(0,...members().map(x=>x.o))+1;
+  put(edit||'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),{t:'member',name,y,m,d,g:+v.g,c:v.c,o});
+  ready=true;$('dlg').close();redraw();
+};
+const move=k=>{
+  const l=members(),i=l.findIndex(m=>m.id===edit),j=i+k;if(i<0||!l[j])return;
+  [l[i],l[j]]=[l[j],l[i]];
+  l.forEach((m,n)=>{if(docs[m.id].o!==n+1)put(m.id,{...docs[m.id],o:n+1})});
+  arrows();redraw();
+};
+$('lt').onclick=()=>move(-1);$('rt').onclick=()=>move(1);
+let gone=null;
+$('del').onclick=()=>{
+  gone=[edit,docs[edit]];put(edit,null);$('dlg').close();redraw();
+  $('tt').textContent=`「${gone[1].name}」を削除しました`;$('toast').hidden=false;
+  clearTimeout(gone.t);clearTimeout($('del').t);$('del').t=setTimeout(()=>$('toast').hidden=true,8000);
+};
+$('undo').onclick=()=>{if(gone)put(...gone);gone=null;$('toast').hidden=true;redraw()};
+
+/* ---- 起動 ---- */
+window.claude?.hot?.snapshot?.(()=>({open:$('dlg').open,id:edit,v:fields()}));
+const start=d=>{if(d?.open)open(d.id,d.v)};
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+render();
+const giveUp=setTimeout(()=>{ready=true;render()},10000);
+(async()=>{
+  try{
+    const [db,user]=window.claude?.use?await Promise.all([claude.use('db'),claude.use('user')]):[];
+    const id=db&&user?await user.id():null;
+    if(!id)throw 0;
+    if(uid&&uid!==id){docs={};pend={}}   // 別の人のデータは引き継がない
+    uid=id;keep();
+    col=db.collection('data/users/'+id);
+    col.onSnapshot(s=>{
+      if(s.metadata?.fromCache&&!s.docs.length)return;
+      const n={};s.docs.forEach(x=>n[x.id]={...x.data()});
+      for(const k in pend)if(pend[k])n[k]=pend[k];else delete n[k];
+      docs=n;ready=true;clearTimeout(giveUp);keep();render();
+    },()=>{ready=true;render()});
+    flush();
+  }catch{ready=true;clearTimeout(giveUp);render()}
+})();
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();else render()});
+}
+</script>
+</body>
+</html>
