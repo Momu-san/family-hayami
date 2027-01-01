@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>家族の早見表</title>
-<meta name="claude:search" content="家族の年齢と学年を年ごとに一覧できる早見表アプリ。なまえと誕生年月日を登録すると、西暦・和暦の行に家族それぞれの年齢と学年が自動で並び、年ごとにメモを書ける。白地に家族ごとの色の帯で学校の区切りが見えるデザイン。年齢早見表、学年早見表、ライフプラン表、family age chart。">
+<meta name="claude:search" content="家族の年齢と学年を年ごとに一覧できる早見表アプリ。なまえと誕生年月日を登録すると、西暦・和暦の行に家族それぞれの年齢と学年が自動で並び、年ごとにメモを書ける。内容はJSONファイルに保存・読込できる。白地に家族ごとの色の帯で学校の区切りが見えるデザイン。年齢早見表、学年早見表、ライフプラン表、family age chart。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-title" content="家族の早見表">
@@ -32,12 +32,13 @@ header{flex:none;padding:22px max(16px,3vw) 12px;display:grid;gap:12px}
 h1{font:700 clamp(25px,6.6vw,42px)/1.1 var(--maru);margin:0;letter-spacing:.04em;flex:1;white-space:nowrap}
 .rng{display:flex;align-items:center;gap:6px;color:var(--sub)}
 select,input[type=text]{height:44px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 10px;color:var(--ink)}
-#now{flex:none;font-size:14px;font-weight:700;border:1px solid var(--line)}
+#now,#io{flex:none;font-size:14px;font-weight:700;border:1px solid var(--line)}
+@media(max-width:600px){.ctl{gap:8px}#now,#io{padding:0 12px}}
 #note{margin:0;flex:0 1 auto;font-size:13px;color:var(--sub)}
 </style>
 <header>
   <div class="top"><h1>家族の早見表</h1><button class="main" id="add">＋ 家族を追加</button></div>
-  <div class="ctl"><div class="rng"><select id="from" aria-label="表示を始める年"></select>〜<select id="to" aria-label="表示を終える年"></select></div><button id="now">今年へ</button></div>
+  <div class="ctl"><div class="rng"><select id="from" aria-label="表示を始める年"></select>〜<select id="to" aria-label="表示を終える年"></select></div><button id="now">今年へ</button><button id="io" aria-label="保存・読込">保存</button></div>
   <p id="note">年齢はその年の誕生日で迎える歳、学年はその年の4月からのもの。</p>
 </header>
 
@@ -110,6 +111,22 @@ fieldset{border:0;padding:0;margin:0}
     <div class="row" id="ed" hidden><button type="button" class="line" id="lt">← 左へ</button><button type="button" class="line" id="rt">右へ →</button><button type="button" class="line" id="del">削除</button></div>
     <div class="row"><button type="button" class="line" id="cancel">キャンセル</button><button class="main" id="ok">追加する</button></div>
   </form>
+</dialog>
+<style>
+#dio p{margin:0 0 10px;font-size:14px;color:var(--sub)}
+#dio section{border-top:1px solid var(--line);padding:16px 0}
+#dio h3{margin:0 0 2px;font-size:16px}
+#dio button{width:100%}
+#ask{background:var(--tint);border-radius:16px;padding:14px}#ask p{color:var(--ink);overflow-wrap:anywhere}
+#ierr{color:#b3261e!important}
+</style>
+<dialog id="dio" aria-labelledby="iot">
+  <h2 id="iot">保存・読込</h2>
+  <section><h3>ファイルに保存</h3><p>家族、色、メモ、表示期間をまとめて1つのJSONファイルにします。</p><button class="main" id="exp">ファイルに保存する</button></section>
+  <section><h3>ファイルから読み込む</h3><p>保存したJSONファイルを選ぶと、そのときの表に戻せます。</p><button class="line" id="imp">ファイルを選ぶ</button><input type="file" id="file" aria-label="JSONファイル" hidden>
+    <div id="ask" hidden><p id="askt"></p><div class="row"><button class="line" id="no">やめる</button><button class="main" id="yes">置き換える</button></div></div></section>
+  <p id="ierr" role="alert" hidden></p>
+  <button class="line" id="ioc">閉じる</button>
 </dialog>
 <div id="toast" role="status" hidden><span id="tt"></span><button id="undo">元に戻す</button></div>
 
@@ -259,13 +276,84 @@ const move=k=>{
   arrows();redraw();
 };
 $('lt').onclick=()=>move(-1);$('rt').onclick=()=>move(1);
-let gone=null;
-$('del').onclick=()=>{
-  gone=[edit,docs[edit]];put(edit,null);$('dlg').close();redraw();
-  $('tt').textContent=`「${gone[1].name}」を削除しました`;$('toast').hidden=false;
-  clearTimeout(gone.t);clearTimeout($('del').t);$('del').t=setTimeout(()=>$('toast').hidden=true,8000);
+// 取り消し用：[項目, 変更前の値] の一覧
+let gone=[];
+const toast=(text,undo=[])=>{
+  gone=undo;$('tt').textContent=text;$('undo').hidden=!undo.length;$('toast').style.paddingRight=undo.length?'':'16px';$('toast').hidden=false;
+  clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,undo.length?10000:4000);
 };
-$('undo').onclick=()=>{if(gone)put(...gone);gone=null;$('toast').hidden=true;redraw()};
+$('del').onclick=()=>{
+  const old=docs[edit];put(edit,null);$('dlg').close();redraw();
+  toast(`「${old.name}」を削除しました`,[[edit,old]]);
+};
+$('undo').onclick=()=>{gone.forEach(x=>put(...x));gone=[];$('toast').hidden=true;redraw()};
+
+/* ---- ファイルへの保存と読込 ---- */
+const two=n=>String(n).padStart(2,'0');
+const dump=()=>{
+  const s=setting(),memos={};
+  for(const k of Object.keys(docs).sort())if(docs[k].t==='memo')memos[k.slice(4)]=docs[k].text;
+  return JSON.stringify({app:'family-hayami',version:1,savedAt:new Date().toISOString(),period:{from:s.from,to:s.to},
+    members:members().map(m=>({name:m.name,birth:`${m.y}-${two(m.m)}-${two(m.d)}`,gradeUntil:m.g,color:colorOf(m.id)})),memos},null,2);
+};
+// 読み込んだ中身を確かめ、使える形にそろえる。おかしければ理由を投げる
+const parse=text=>{
+  let j;try{j=JSON.parse(text.replace(/^\uFEFF/,''))}catch{throw Error('JSONファイルとして読めませんでした。別のファイルを選んでください。')}
+  if(j?.app!=='family-hayami'||!Array.isArray(j.members))throw Error('このアプリで保存したファイルではありません。');
+  const t=today(),n={},stamp=Date.now().toString(36);
+  j.members.slice(0,99).forEach((m,i)=>{
+    const name=typeof m?.name==='string'?[...m.name.trim()].slice(0,20).join(''):'',b=/^(\d{4})-(\d\d)-(\d\d)$/.exec(m?.birth);
+    const [y,mo,d]=b?b.slice(1).map(Number):[],dt=new Date(y,mo-1,d);
+    if(!name||!b||y<1900||dt.getMonth()!==mo-1||dt.getDate()!==d||y*1e4+mo*100+d>t.y*1e4+t.m*100+t.d)throw Error(`${i+1}人目のなまえか誕生年月日が正しくありません。`);
+    n[`m${stamp}${two(i)}`]={t:'member',name,y,m:mo,d,g:[22,18,0].includes(m.gradeUntil)?m.gradeUntil:22,c:COLORS.includes(m.color)?m.color:COLORS[i%COLORS.length],o:i+1};
+  });
+  for(const [y,v] of Object.entries(j.memos||{}))if(/^(19[2-9]\d|20\d\d|2100)$/.test(y)&&typeof v==='string'&&v.trim())n['memo'+y]={t:'memo',text:v.slice(0,500)};
+  const {from:f,to:e}=j.period||{},ok=v=>Number.isInteger(v)&&v>=1920&&v<=2100;
+  if(ok(f)&&ok(e)&&f<=e)n.settings={t:'settings',from:f,to:e};
+  return n;
+};
+const count=o=>{const v=Object.values(o),k=t=>v.filter(x=>x.t===t).length;return`家族${k('member')}人・メモ${k('memo')}件`};
+let next=null,dl=null;
+const inClaude=!!window.claude?.use;
+if(inClaude)claude.use('downloads').then(x=>dl=x,()=>{});
+const ioErr=m=>{$('ierr').textContent=m||'';$('ierr').hidden=!m};
+const ioReset=()=>{next=null;$('ask').hidden=true;$('imp').hidden=false;ioErr()};
+$('io').onclick=()=>{ioReset();$('exp').disabled=!ready||!members().length;$('exp').style.opacity=$('exp').disabled?.35:1;$('dio').showModal()};
+$('ioc').onclick=()=>$('dio').close();
+$('exp').onclick=async()=>{
+  ioErr();const t=today(),filename=`family-hayami-${t.y}-${two(t.m)}-${two(t.d)}.json`,data=dump();
+  try{
+    if(inClaude){if(!dl)throw{code:'unavailable'};await dl.save({filename,data})}
+    else{
+      const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+      a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+    }
+    $('dio').close();toast('ファイルに保存しました');
+  }catch(e){
+    if(e?.code==='declined')return;
+    ioErr(e?.code==='rate_limited'?'確認画面が開いています。少し待ってからもう一度押してください。':'この画面ではファイルを保存できません。パソコンかブラウザでこのページを開いて保存してください。');
+  }
+};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;ioReset();
+  try{
+    if(f.size>1e6)throw Error('ファイルが大きすぎます。このアプリで保存したファイルを選んでください。');
+    next=parse(await f.text());
+    $('askt').textContent=`${count(next)}を読み込みます。`+(members().length||Object.values(docs).some(v=>v.t==='memo')?`いまの表（${count(docs)}）は置き換わります。`:'');
+    $('yes').textContent=members().length?'置き換える':'読み込む';
+    $('ask').hidden=false;$('imp').hidden=true;
+  }catch(x){ioErr(x.message)}
+  e.target.value='';
+};
+$('no').onclick=ioReset;
+$('yes').onclick=()=>{
+  if(!next)return;
+  if(!next.settings&&docs.settings)next.settings=docs.settings;
+  const old=docs,n=next,ids=[...new Set([...Object.keys(old),...Object.keys(n)])],undo=ids.map(k=>[k,old[k]||null]);
+  ids.forEach(k=>put(k,n[k]||null));
+  ready=true;ioReset();$('dio').close();redraw();toNow();toast('読み込みました',undo);
+};
 
 /* ---- 起動 ---- */
 window.claude?.hot?.snapshot?.(()=>({open:$('dlg').open,id:edit,v:fields()}));
