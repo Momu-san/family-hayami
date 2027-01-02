@@ -73,7 +73,7 @@ thead .y,thead .memo{font-size:13px;color:var(--sub);vertical-align:bottom;paddi
 .cur th,.cur td{background:var(--tint)}
 .cur .y b{background:var(--ink);color:#fff;border-radius:14px;padding:2px 10px;margin-left:-10px;font-weight:600}
 .cur .age{font-weight:600}
-@media(max-width:600px){th,td{padding:0 4px}.y{min-width:84px;padding-left:16px}.age{min-width:50px}.gr{min-width:78px;font-size:14px}.gr[data-s]::before{left:2px;right:4px}.who b{max-width:7em}}
+@media(max-width:600px){.bd span{display:block}th,td{padding:0 4px}.y{min-width:84px;padding-left:16px}.age{min-width:50px}.gr{min-width:78px;font-size:14px}.gr[data-s]::before{left:2px;right:4px}.who b{max-width:7em}}
 .load{padding:48px 16px;text-align:center;color:var(--sub)}
 </style>
 <p id="ex" hidden>下の表は表示例です。「＋ 家族を追加」からなまえと誕生年月日を入れると、ご家族の表に切り替わります。</p>
@@ -142,6 +142,11 @@ const era=y=>{
   const i=E.findIndex(e=>y>=e[0]),n=y-E[i][0]+1;
   return n===1&&E[i+1]?`${E[i+1][1]}${y-E[i+1][0]+1}/${E[i][1]}元`:E[i][1]+(n===1?'元':n);
 };
+// 誕生日の和暦。改元の年は日付で分ける
+const eraOn=m=>{
+  const [s,n]=[[20190501,'令和'],[19890108,'平成'],[19261225,'昭和'],[19120730,'大正'],[18680101,'明治']].find(e=>m.y*1e4+m.m*100+m.d>=e[0]),k=m.y-Math.floor(s/1e4)+1;
+  return n+(k===1?'元':k);
+};
 // 4月1日生まれまでは前の学年（学校教育法の区切り）
 const cohort=m=>m.y-(m.m<4||(m.m===4&&m.d===1)?1:0);
 // その年の4月からの学年 [表示, 入学の年, 段階, 段階の始まり, 段階の終わり]
@@ -193,7 +198,7 @@ function render(){
   sig=now;stale=false;
   $('ex').hidden=!!real.length;
   const col=(m,i)=>`--c:${m.id?colorOf(m.id):COLORS[i]}`;
-  const head=ms.map((m,i)=>{const g=grade(m,fy(t))[0];return `<th colspan="2" scope="col" style="${col(m,i)}"><button class="who" data-id="${esc(m.id)}" ${m.id?'':'disabled'} aria-label="${esc(m.name)}を編集"><em aria-hidden="true">${esc([...m.name][0])}</em><b>${esc(m.name)}</b><small>いま${ageNow(m,t)}歳${g?'・'+g:''}</small><small>${m.y}/${m.m}/${m.d}</small></button></th>`}).join('');
+  const head=ms.map((m,i)=>{const g=grade(m,fy(t))[0];return `<th colspan="2" scope="col" style="${col(m,i)}"><button class="who" data-id="${esc(m.id)}" ${m.id?'':'disabled'} aria-label="${esc(m.name)}を編集"><em aria-hidden="true">${esc([...m.name][0])}</em><b>${esc(m.name)}</b><small>いま${ageNow(m,t)}歳${g?'・'+g:''}</small><small class="bd"><span>${m.y}年（${eraOn(m)}年）</span><span>${m.m}月${m.d}日</span></small></button></th>`}).join('');
   // 表示期間に学年がない人（大人）は年齢だけの細い列にする
   const adult=ms.map(m=>s.from>cohort(m)+m.g);
   let rows='';
